@@ -1,0 +1,6 @@
+name: RyzeEC
+version: '1.0'
+main: de.ryze.RyzeEC
+api-version: '1.21'
+commands:
+  ec: { description: Enderchest, usage: "/ec", aliases: [enderchest] }
