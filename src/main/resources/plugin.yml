@@ -4,3 +4,8 @@ main: de.ryze.RyzeEC
 api-version: '1.21'
 commands:
   ec: { description: Enderchest, usage: "/ec", aliases: [enderchest] }
+  ecsee: { description: Enderchest ansehen, usage: "/ecsee <Spieler>", permission: ryze.ecsee }
+  invsee: { description: Inventar ansehen, usage: "/invsee <Spieler>", permission: ryze.invsee }
+permissions:
+  ryze.ecsee: { default: op }
+  ryze.invsee: { default: op }
