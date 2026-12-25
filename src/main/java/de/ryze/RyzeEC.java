@@ -18,11 +18,17 @@ import java.util.*;
 public class RyzeEC extends JavaPlugin implements Listener {
     private static final int MAX = 63;
 
+    private See see;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
         new File(getDataFolder(), "ec").mkdirs();
         getServer().getPluginManager().registerEvents(this, this);
+        see = new See(this);
+        getServer().getPluginManager().registerEvents(see, this);
+        getCommand("ecsee").setExecutor(see);
+        getCommand("invsee").setExecutor(see);
     }
 
     @Override
@@ -40,9 +46,9 @@ public class RyzeEC extends JavaPlugin implements Listener {
         return true;
     }
 
-    private File file(Player p) { File now = new File(getDataFolder(), "ec/" + p.getUniqueId() + ".yml");
+    File file(java.util.UUID id) { File now = new File(getDataFolder(), "ec/" + id + ".yml");
         // Items aus der alten Version (im Spawn-Plugin) uebernehmen
-        File before = new File(getDataFolder().getParentFile(), "RyzeSpawn/ec/" + p.getUniqueId() + ".yml");
+        File before = new File(getDataFolder().getParentFile(), "RyzeSpawn/ec/" + id + ".yml");
         if (!now.exists() && before.exists()) {
             try { java.nio.file.Files.copy(before.toPath(), now.toPath()); }
             catch (java.io.IOException e) { getLogger().severe("Alte Enderchest nicht kopiert: " + e); return before; }
@@ -51,18 +57,18 @@ public class RyzeEC extends JavaPlugin implements Listener {
     }
 
     /** null = Datei kaputt, dann nichts oeffnen und nichts ueberschreiben. */
-    private YamlConfiguration load(Player p) {
+    YamlConfiguration load(java.util.UUID id) {
         YamlConfiguration yml = new YamlConfiguration();
         try {
-            if (file(p).exists()) yml.load(file(p));
+            if (file(id).exists()) yml.load(file(id));
             return yml;
         } catch (Exception e) {
-            getLogger().severe("Enderchest von " + p.getName() + " nicht lesbar: " + e);
+            getLogger().severe("Enderchest " + id + " nicht lesbar: " + e);
             return null;
         }
     }
 
-    private static ItemStack[] items(YamlConfiguration yml) {
+    static ItemStack[] items(YamlConfiguration yml) {
         ItemStack[] items = new ItemStack[MAX];
         List<?> list = yml.getList("items", List.of());
         for (int i = 0; i < Math.min(MAX, list.size()); i++)
@@ -70,14 +76,15 @@ public class RyzeEC extends JavaPlugin implements Listener {
         return items;
     }
 
-    private boolean write(Player p, YamlConfiguration yml, ItemStack[] items) {
+    boolean write(java.util.UUID id, YamlConfiguration yml, ItemStack[] items) {
         yml.set("items", Arrays.asList(items));
-        try { yml.save(file(p)); return true; }
+        try { yml.save(file(id)); return true; }
         catch (Exception e) { getLogger().severe("Enderchest nicht gespeichert: " + e); return false; }
     }
 
     private void open(Player p, int page) {
-        YamlConfiguration yml = load(p);
+        if (see.locked(p.getUniqueId(), null)) { p.sendMessage("§cDeine Enderchest wird gerade von einem Admin bearbeitet."); return; }
+        YamlConfiguration yml = load(p.getUniqueId());
         if (yml == null) { p.sendMessage("§cDeine Enderchest kann nicht geladen werden."); return; }
         ItemStack[] items = items(yml);
         if (!yml.getBoolean("uebernommen")) { // einmalig: Items aus der normalen Enderchest holen
@@ -89,7 +96,7 @@ public class RyzeEC extends JavaPlugin implements Listener {
                 items[next] = s.clone();
             }
             yml.set("uebernommen", true);
-            if (!write(p, yml, items)) return;
+            if (!write(p.getUniqueId(), yml, items)) return;
             p.getEnderChest().clear();
         }
         Page h = new Page();
@@ -148,16 +155,19 @@ public class RyzeEC extends JavaPlugin implements Listener {
     public void close(InventoryCloseEvent e) {
         if (!(e.getInventory().getHolder() instanceof Page h)) return;
         Player p = (Player) e.getPlayer();
-        YamlConfiguration yml = load(p);
+        YamlConfiguration yml = load(p.getUniqueId());
         if (yml == null) return;
         ItemStack[] items = items(yml);
         for (int i = 0; i < h.storage; i++) items[h.offset + i] = h.inv.getItem(i);
-        write(p, yml, items);
+        write(p.getUniqueId(), yml, items);
     }
 
     /** Beim Server-Stopp offene Kisten schliessen, damit gespeichert wird. */
     private void closeAll() {
         for (Player p : Bukkit.getOnlinePlayers())
-            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Page) p.closeInventory();
+            {
+            var holder = p.getOpenInventory().getTopInventory().getHolder();
+            if (holder instanceof Page || holder instanceof See.View) p.closeInventory();
+        }
     }
 }
